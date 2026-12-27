@@ -2,7 +2,9 @@
 
 ![Identidade do Ondaliry Music](branding/png/feature-graphic.png)
 
-Fork independente do SimpMusic de maxrave-dev, com playlists híbridas e importação de metadados do Spotify.
+O **Ondaliry Music** é um player para Android, Windows e Linux. Combine arquivos locais e músicas online na mesma playlist e importe listas do Spotify por link. A importação utiliza metadados, sem baixar áudio do Spotify.
+
+[Versões e downloads](https://github.com/DevMiguel-max/Ondaliry-Music/releases) · Fork independente do SimpMusic de maxrave-dev · GPL-3.0
 
 - [Windows e Linux — instalação, pacotes e testes](DESKTOP-TESTES.md)
 - [Instalação, compilação, migração e limitações](ONDALIRY.md)
