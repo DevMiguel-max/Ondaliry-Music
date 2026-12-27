@@ -1,0 +1,39 @@
+name: Build debug APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          java-version: 21
+          distribution: microsoft
+          cache: gradle
+
+      - name: Prepare Android build
+        run: |
+          chmod +x ./gradlew
+          touch ./local.properties
+          sdkmanager "platforms;android-37.2" "build-tools;36.0.0"
+
+      - name: JVM tests
+        continue-on-error: true
+        run: ./gradlew :spotify:jvmTest :data:jvmTest :composeApp:jvmTest --continue --stacktrace
+
+      - name: Generate aboutLibraries.json
+        run: ./gradlew exportLibraryDefinitions
+
+      - name: Build debug APK
+        run: ./gradlew androidApp:assembleDebug --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          if-no-files-found: error
+          name: ondaliry-debug-apk
+          path: androidApp/build/outputs/apk/**/*.apk

@@ -1,0 +1,4 @@
+Ondaliry Music
+Para instalar, compilar ou migrar, abra ONDALIRY.md. Para os resultados e o roteiro de testes, abra TESTES.md.
+Não desinstale o aplicativo antigo antes de verificar o backup e a restauração.
+Se recebeu o código em dois ZIPs, extraia os dois na mesma pasta, mantendo os subdiretórios.

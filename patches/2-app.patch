@@ -1,0 +1,870 @@
+diff --git a/composeApp/src/commonMain/composeResources/values/strings.xml b/composeApp/src/commonMain/composeResources/values/strings.xml
+index 4e0a8c5..5ed05f7 100644
+--- a/composeApp/src/commonMain/composeResources/values/strings.xml
++++ b/composeApp/src/commonMain/composeResources/values/strings.xml
+@@ -1194,4 +1194,25 @@
+     <string name="app_icon_minimalism_dark">Minimalism Dark</string>
+     <string name="app_icon_pixel">Pixel</string>
+     <string name="app_icon_close_warning">Changing the app icon will close your app. Open it again from the new icon. Are you sure?</string>
++    <string name="spotify_import_title">Import from Spotify</string>
++    <string name="spotify_import_subtitle">Paste a playlist link, or sign in to import your library</string>
++    <string name="spotify_import_liked">Liked songs</string>
++    <string name="spotify_import_tracks">%1$d tracks</string>
++    <string name="spotify_import_progress">Importing %1$s: %2$d / %3$d</string>
++    <string name="spotify_import_done">%1$s: %2$d of %3$d added</string>
++    <string name="spotify_import_already">%1$d were already in the playlist</string>
++    <string name="spotify_import_skipped">%1$d could not be looked up (local files, podcasts, removed tracks)</string>
++    <string name="spotify_import_unmatched">%1$d not found on YT Music:</string>
++    <string name="spotify_import_error_login">Log in to Spotify first</string>
++    <string name="spotify_import_error_expired">Your Spotify session expired. Log in again</string>
++    <string name="spotify_import_error_not_allowed">Spotify does not let this account read that playlist</string>
++    <string name="spotify_import_error_rate_limited">Spotify is limiting requests. Try again in a minute</string>
++    <string name="spotify_import_error_network">Could not reach Spotify</string>
++    <string name="spotify_import_empty">No playlists found</string>
++    <string name="spotify_import_link_label">Public playlist or album link</string>
++    <string name="spotify_import_link_button">Import link</string>
++    <string name="spotify_import_maybe_truncated">Spotify may have returned only the first %1$d tracks. Sign in to Spotify to try loading the full playlist.</string>
++    <string name="spotify_import_error_invalid_link">This is not a Spotify playlist or album link</string>
++    <string name="spotify_import_error_not_found">Playlist not found or private</string>
++    <string name="spotify_import_copy_unmatched">Copy list</string>
+ </resources>
+diff --git a/composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/di/ViewModelModule.kt b/composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/di/ViewModelModule.kt
+index 024fdea..4f5438d 100644
+--- a/composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/di/ViewModelModule.kt
++++ b/composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/di/ViewModelModule.kt
+@@ -5,6 +5,7 @@ import com.maxrave.simpmusic.utils.VersionManager
+ import com.maxrave.simpmusic.viewModel.AnalyticsViewModel
+ import com.maxrave.simpmusic.viewModel.ListenTogetherSettingsViewModel
+ import com.maxrave.simpmusic.viewModel.ListenTogetherViewModel
++import com.maxrave.simpmusic.viewModel.SpotifyImportViewModel
+ import com.maxrave.simpmusic.viewModel.ArtistViewModel
+ import com.maxrave.simpmusic.viewModel.BrowseViewModel
+ import com.maxrave.simpmusic.viewModel.BrowserLoginViewModel
+@@ -161,6 +162,13 @@ val viewModelModule =
+                 get(),
+             )
+         }
++        viewModel {
++            SpotifyImportViewModel(
++                get(),
++                get(),
++                get(),
++            )
++        }
+         viewModel {
+             PodcastViewModel(
+                 get(),
+diff --git a/composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/ui/navigation/destination/login/SpotifyImportDestination.kt b/composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/ui/navigation/destination/login/SpotifyImportDestination.kt
+new file mode 100644
+index 0000000..2549742
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/ui/navigation/destination/login/SpotifyImportDestination.kt
+@@ -0,0 +1,6 @@
++package com.maxrave.simpmusic.ui.navigation.destination.login
++
++import kotlinx.serialization.Serializable
++
++@Serializable
++data object SpotifyImportDestination
+diff --git a/composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/ui/navigation/graph/LoginScreenGraph.kt b/composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/ui/navigation/graph/LoginScreenGraph.kt
+index bf3740f..69d5359 100644
+--- a/composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/ui/navigation/graph/LoginScreenGraph.kt
++++ b/composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/ui/navigation/graph/LoginScreenGraph.kt
+@@ -1,5 +1,7 @@
+ package com.maxrave.simpmusic.ui.navigation.graph
+ 
++import com.maxrave.simpmusic.ui.navigation.destination.login.SpotifyImportDestination
++import com.maxrave.simpmusic.ui.screen.login.SpotifyImportScreen
+ import androidx.compose.foundation.layout.PaddingValues
+ import androidx.navigation.NavController
+ import androidx.navigation.NavGraphBuilder
+@@ -38,6 +40,15 @@ fun NavGraphBuilder.loginScreenGraph(
+         )
+     }
+ 
++    screen<SpotifyImportDestination> {
++        SpotifyImportScreen(
++            innerPadding = innerPadding,
++            navController = navController,
++            hideBottomNavigation = hideBottomBar,
++            showBottomNavigation = showBottomBar,
++        )
++    }
++
+     screen<DiscordLoginDestination> {
+         // A Full build carries a Discord application and logs in through Discord's own page; a FOSS
+         // build keeps the WebView login whose token kizzy uses.
+diff --git a/composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/ui/screen/home/SettingScreen.kt b/composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/ui/screen/home/SettingScreen.kt
+index 9a98434..1282bf7 100644
+--- a/composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/ui/screen/home/SettingScreen.kt
++++ b/composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/ui/screen/home/SettingScreen.kt
+@@ -1,5 +1,8 @@
+ package com.maxrave.simpmusic.ui.screen.home
+ 
++import com.maxrave.simpmusic.ui.navigation.destination.login.SpotifyImportDestination
++import simpmusic.composeapp.generated.resources.spotify_import_subtitle
++import simpmusic.composeapp.generated.resources.spotify_import_title
+ import androidx.compose.animation.AnimatedVisibility
+ import androidx.compose.animation.Crossfade
+ import androidx.compose.animation.fadeIn
+@@ -2296,6 +2299,12 @@ fun SettingScreen(
+                         switch = (spotifyLyrics to { viewModel.setSpotifyLyrics(it) }),
+                         isEnable = spotifyLoggedIn,
+                     )
++                    // No isEnable: importing a public link works without a Spotify session.
++                    SettingItem(
++                        title = stringResource(Res.string.spotify_import_title),
++                        subtitle = stringResource(Res.string.spotify_import_subtitle),
++                        onClick = { navController.navigate(SpotifyImportDestination) },
++                    )
+                     SettingItem(
+                         title = stringResource(Res.string.enable_canvas),
+                         subtitle = stringResource(Res.string.canvas_info),
+diff --git a/composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/ui/screen/login/SpotifyImportScreen.kt b/composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/ui/screen/login/SpotifyImportScreen.kt
+new file mode 100644
+index 0000000..fe6b5d2
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/ui/screen/login/SpotifyImportScreen.kt
+@@ -0,0 +1,254 @@
++package com.maxrave.simpmusic.ui.screen.login
++
++import simpmusic.composeapp.generated.resources.spotify_import_link_label
++import simpmusic.composeapp.generated.resources.spotify_import_link_button
++import simpmusic.composeapp.generated.resources.spotify_import_maybe_truncated
++import simpmusic.composeapp.generated.resources.spotify_import_copy_unmatched
++import simpmusic.composeapp.generated.resources.spotify_import_error_invalid_link
++import simpmusic.composeapp.generated.resources.spotify_import_error_not_found
++import androidx.compose.material3.OutlinedTextField
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.saveable.rememberSaveable
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.platform.LocalClipboardManager
++import androidx.compose.ui.text.AnnotatedString
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.PaddingValues
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.lazy.LazyColumn
++import androidx.compose.foundation.lazy.items
++import androidx.compose.material3.AlertDialog
++import androidx.compose.material3.Button
++import androidx.compose.material3.CircularProgressIndicator
++import androidx.compose.material3.ExperimentalMaterial3Api
++import androidx.compose.material3.Icon
++import androidx.compose.material3.IconButton
++import androidx.compose.material3.LinearProgressIndicator
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Text
++import androidx.compose.material3.TextButton
++import androidx.compose.material3.TopAppBar
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.DisposableEffect
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.unit.dp
++import androidx.compose.runtime.collectAsState
++import androidx.navigation.NavController
++import com.maxrave.domain.data.model.spotify.SpotifyLibraryError
++import com.maxrave.simpmusic.ui.icon.ArrowBackIosNew
++import com.maxrave.simpmusic.ui.icon.SimpIcons
++import com.maxrave.simpmusic.ui.navigation.destination.login.SpotifyLoginDestination
++import com.maxrave.simpmusic.ui.theme.typo
++import com.maxrave.simpmusic.viewModel.SpotifyImportViewModel
++import org.jetbrains.compose.resources.stringResource
++import org.koin.compose.viewmodel.koinViewModel
++import simpmusic.composeapp.generated.resources.Res
++import simpmusic.composeapp.generated.resources.cancel
++import simpmusic.composeapp.generated.resources.log_in_to_spotify
++import simpmusic.composeapp.generated.resources.ok
++import simpmusic.composeapp.generated.resources.retry
++import simpmusic.composeapp.generated.resources.spotify_import_already
++import simpmusic.composeapp.generated.resources.spotify_import_done
++import simpmusic.composeapp.generated.resources.spotify_import_empty
++import simpmusic.composeapp.generated.resources.spotify_import_error_expired
++import simpmusic.composeapp.generated.resources.spotify_import_error_login
++import simpmusic.composeapp.generated.resources.spotify_import_error_network
++import simpmusic.composeapp.generated.resources.spotify_import_error_not_allowed
++import simpmusic.composeapp.generated.resources.spotify_import_error_rate_limited
++import simpmusic.composeapp.generated.resources.spotify_import_liked
++import simpmusic.composeapp.generated.resources.spotify_import_progress
++import simpmusic.composeapp.generated.resources.spotify_import_skipped
++import simpmusic.composeapp.generated.resources.spotify_import_title
++import simpmusic.composeapp.generated.resources.spotify_import_tracks
++import simpmusic.composeapp.generated.resources.spotify_import_unmatched
++
++@OptIn(ExperimentalMaterial3Api::class)
++@Composable
++fun SpotifyImportScreen(
++    innerPadding: PaddingValues,
++    navController: NavController,
++    viewModel: SpotifyImportViewModel = koinViewModel(),
++    hideBottomNavigation: () -> Unit,
++    showBottomNavigation: () -> Unit,
++) {
++    val state by viewModel.state.collectAsState()
++
++    LaunchedEffect(Unit) {
++        hideBottomNavigation()
++        viewModel.refresh()
++    }
++    DisposableEffect(Unit) {
++        onDispose { showBottomNavigation() }
++    }
++
++    val importing = state.progress != null
++    var link by rememberSaveable { mutableStateOf("") }
++    val clipboard = LocalClipboardManager.current
++
++    Column(Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding())) {
++        TopAppBar(
++            title = { Text(stringResource(Res.string.spotify_import_title), style = typo().titleMedium) },
++            navigationIcon = {
++                IconButton(onClick = { navController.navigateUp() }) {
++                    Icon(SimpIcons.ArrowBackIosNew, contentDescription = null)
++                }
++            },
++        )
++
++        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
++            OutlinedTextField(
++                value = link,
++                onValueChange = { link = it },
++                label = { Text(stringResource(Res.string.spotify_import_link_label)) },
++                singleLine = true,
++                enabled = !importing,
++                modifier = Modifier.fillMaxWidth(),
++            )
++            Button(onClick = { viewModel.importLink(link) }, enabled = !importing && link.isNotBlank()) {
++                Text(stringResource(Res.string.spotify_import_link_button))
++            }
++        }
++
++        state.progress?.let { progress ->
++            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
++                Text(
++                    stringResource(Res.string.spotify_import_progress, progress.name, progress.processed, progress.total),
++                    style = typo().bodyMedium,
++                )
++                if (progress.total > 0) {
++                    LinearProgressIndicator(progress = { progress.processed.toFloat() / progress.total }, modifier = Modifier.fillMaxWidth())
++                } else {
++                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
++                }
++                TextButton(onClick = { viewModel.cancelImport() }) { Text(stringResource(Res.string.cancel)) }
++            }
++        }
++
++        state.error?.let { error ->
++            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
++                Text(
++                    errorText(error),
++                    style = typo().bodyMedium,
++                    // Not signed in is fine here: the link field above works without an account.
++                    color =
++                        if (error == SpotifyLibraryError.NOT_LOGGED_IN) {
++                            MaterialTheme.colorScheme.onSurface
++                        } else {
++                            MaterialTheme.colorScheme.error
++                        },
++                )
++                val needsLogin = error == SpotifyLibraryError.NOT_LOGGED_IN || error == SpotifyLibraryError.SESSION_EXPIRED
++                Button(
++                    onClick = {
++                        if (needsLogin) navController.navigate(SpotifyLoginDestination) else viewModel.refresh()
++                    },
++                ) {
++                    Text(stringResource(if (needsLogin) Res.string.log_in_to_spotify else Res.string.retry))
++                }
++            }
++        }
++
++        if (state.loadingPlaylists) {
++            Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.Center) {
++                CircularProgressIndicator()
++            }
++        }
++
++        if (state.loggedIn && state.error == null && !state.loadingPlaylists) {
++            LazyColumn(Modifier.fillMaxSize()) {
++                item(key = "liked") {
++                    ImportRow(
++                        title = stringResource(Res.string.spotify_import_liked),
++                        subtitle = null,
++                        enabled = !importing,
++                        onClick = { viewModel.importLikedSongs() },
++                    )
++                }
++                if (state.playlists.isEmpty()) {
++                    item(key = "empty") {
++                        Text(stringResource(Res.string.spotify_import_empty), Modifier.padding(16.dp), style = typo().bodyMedium)
++                    }
++                }
++                items(state.playlists, key = { it.id }) { playlist ->
++                    ImportRow(
++                        title = playlist.name,
++                        subtitle = stringResource(Res.string.spotify_import_tracks, playlist.trackCount),
++                        enabled = !importing,
++                        onClick = { viewModel.importPlaylist(playlist) },
++                    )
++                }
++            }
++        }
++    }
++
++    state.report?.let { report ->
++        AlertDialog(
++            onDismissRequest = { viewModel.dismissReport() },
++            confirmButton = { TextButton(onClick = { viewModel.dismissReport() }) { Text(stringResource(Res.string.ok)) } },
++            title = { Text(report.name) },
++            text = {
++                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
++                    if (report.error != null) {
++                        Text(errorText(report.error!!), color = MaterialTheme.colorScheme.error)
++                    } else {
++                        Text(stringResource(Res.string.spotify_import_done, report.name, report.added, report.total))
++                        report.truncatedAt?.let { Text(stringResource(Res.string.spotify_import_maybe_truncated, it)) }
++                        if (report.alreadyThere > 0) Text(stringResource(Res.string.spotify_import_already, report.alreadyThere))
++                        if (report.skippedUnavailable > 0) Text(stringResource(Res.string.spotify_import_skipped, report.skippedUnavailable))
++                        if (report.unmatched.isNotEmpty()) {
++                            Text(stringResource(Res.string.spotify_import_unmatched, report.unmatched.size))
++                            // A long list would push the OK button off screen; the count above is the full number.
++                            Text(report.unmatched.take(MAX_LISTED_UNMATCHED).joinToString("\n"), style = typo().bodySmall)
++                            TextButton(onClick = { clipboard.setText(AnnotatedString(report.unmatched.joinToString("\n"))) }) {
++                                Text(stringResource(Res.string.spotify_import_copy_unmatched))
++                            }
++                        }
++                    }
++                }
++            },
++        )
++    }
++}
++
++@Composable
++private fun ImportRow(
++    title: String,
++    subtitle: String?,
++    enabled: Boolean,
++    onClick: () -> Unit,
++) {
++    Column(
++        Modifier
++            .fillMaxWidth()
++            .clickable(enabled = enabled, onClick = onClick)
++            .padding(horizontal = 16.dp, vertical = 12.dp),
++        horizontalAlignment = Alignment.Start,
++    ) {
++        Text(title, style = typo().bodyLarge)
++        if (subtitle != null) Text(subtitle, style = typo().bodySmall)
++    }
++}
++
++@Composable
++private fun errorText(error: SpotifyLibraryError): String =
++    stringResource(
++        when (error) {
++            SpotifyLibraryError.NOT_LOGGED_IN -> Res.string.spotify_import_error_login
++            SpotifyLibraryError.SESSION_EXPIRED -> Res.string.spotify_import_error_expired
++            SpotifyLibraryError.NOT_ALLOWED -> Res.string.spotify_import_error_not_allowed
++            SpotifyLibraryError.RATE_LIMITED -> Res.string.spotify_import_error_rate_limited
++            SpotifyLibraryError.NETWORK -> Res.string.spotify_import_error_network
++            SpotifyLibraryError.INVALID_LINK -> Res.string.spotify_import_error_invalid_link
++            SpotifyLibraryError.NOT_FOUND -> Res.string.spotify_import_error_not_found
++        },
++    )
++
++private const val MAX_LISTED_UNMATCHED = 30
+diff --git a/composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/utils/SpotifyTrackMatcher.kt b/composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/utils/SpotifyTrackMatcher.kt
+new file mode 100644
+index 0000000..30e513b
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/utils/SpotifyTrackMatcher.kt
+@@ -0,0 +1,126 @@
++package com.maxrave.simpmusic.utils
++
++import com.maxrave.domain.data.model.searchResult.songs.SongsResult
++import com.maxrave.domain.data.model.spotify.SpotifyTrackInfo
++import kotlin.math.abs
++
++/**
++ * Picks the YT Music search result that is really the same recording as a Spotify track.
++ *
++ * Taking the first search hit is wrong often enough to matter (covers, live takes, sped-up edits,
++ * karaoke), so a candidate is only accepted when title, artist AND duration agree. When nothing
++ * qualifies the track is reported as unmatched instead of being filled with a guess.
++ */
++object SpotifyTrackMatcher {
++    /** Max length difference, in seconds, between the Spotify track and an accepted candidate. */
++    private const val MAX_DURATION_DIFF_SEC = 8
++
++    private const val MIN_TITLE_SIMILARITY = 0.6
++
++    // A result carrying one of these words is a different recording unless the Spotify title has it too.
++    private val VERSION_WORDS =
++        listOf(
++            "live",
++            "ao vivo",
++            "remix",
++            "cover",
++            "karaoke",
++            "instrumental",
++            "sped up",
++            "slowed",
++            "nightcore",
++            "8d",
++            "reverb",
++            "acoustic",
++            "demo",
++        )
++
++    // "(feat. X)", "[Remastered]", "- 2011 Remaster": noise that differs between the two catalogues.
++    private val BRACKETS = Regex("""[(\[][^)\]]*[)\]]""")
++    private val DASH_SUFFIX = Regex("""\s[-–]\s.*$""")
++
++    fun searchQuery(track: SpotifyTrackInfo): String = "${track.title} ${track.artists.firstOrNull().orEmpty()}".trim()
++
++    /** Returns the best acceptable candidate, or null when none is the same song. */
++    fun bestMatch(
++        track: SpotifyTrackInfo,
++        candidates: List<SongsResult>,
++    ): SongsResult? {
++        val wantedTitle = normalize(stripNoise(track.title))
++        if (wantedTitle.isEmpty()) return null
++        val wantedArtists = track.artists.map { normalize(it) }.filter { it.isNotEmpty() }
++        val wantedSeconds = (track.durationMs / 1000).toInt()
++
++        var best: SongsResult? = null
++        var bestScore = 0.0
++        for (candidate in candidates) {
++            val rawTitle = candidate.title ?: continue
++            if (hasForeignVersionWord(track.title, rawTitle)) continue
++
++            val similarity = titleSimilarity(wantedTitle, normalize(stripNoise(rawTitle)))
++            if (similarity < MIN_TITLE_SIMILARITY) continue
++
++            val candidateArtists = candidate.artists.orEmpty().map { normalize(it.name) }
++            val artistOk =
++                wantedArtists.isEmpty() ||
++                    wantedArtists.any { wanted ->
++                        candidateArtists.any { it.contains(wanted) || wanted.contains(it) }
++                    }
++            if (!artistOk) continue
++
++            val candidateSeconds = candidate.durationSeconds ?: 0
++            val durationDiff =
++                if (wantedSeconds > 0 && candidateSeconds > 0) abs(candidateSeconds - wantedSeconds) else null
++            if (durationDiff != null && durationDiff > MAX_DURATION_DIFF_SEC) continue
++
++            // Closer title and closer length win; an unknown length ranks below a verified one.
++            val score = similarity + (if (durationDiff == null) 0.0 else 1.0 - durationDiff / (MAX_DURATION_DIFF_SEC + 1.0))
++            if (score > bestScore) {
++                bestScore = score
++                best = candidate
++            }
++        }
++        return best
++    }
++
++    private fun hasForeignVersionWord(
++        spotifyTitle: String,
++        candidateTitle: String,
++    ): Boolean {
++        val wanted = " ${normalize(spotifyTitle)} "
++        val got = " ${normalize(candidateTitle)} "
++        return VERSION_WORDS.any { word ->
++            val padded = " $word "
++            got.contains(padded) && !wanted.contains(padded)
++        }
++    }
++
++    private fun stripNoise(title: String): String = title.replace(BRACKETS, " ").replace(DASH_SUFFIX, "")
++
++    // The two catalogues do not always agree on accents ("Coração" / "Coracao").
++    private const val ACCENTED = "áàâãäéèêëíìîïóòôõöúùûüçñ"
++    private const val PLAIN = "aaaaaeeeeiiiiooooouuuucn"
++
++    /** Lowercase, letters and digits only, single spaces. Works for any script, not just ASCII. */
++    internal fun normalize(text: String): String =
++        buildString {
++            for (c in text.lowercase()) {
++                val i = ACCENTED.indexOf(c)
++                val folded = if (i >= 0) PLAIN[i] else c
++                append(if (folded.isLetterOrDigit()) folded else ' ')
++            }
++        }.trim().replace(Regex("""\s+"""), " ")
++
++    private fun titleSimilarity(
++        a: String,
++        b: String,
++    ): Double {
++        if (a.isEmpty() || b.isEmpty()) return 0.0
++        if (a == b) return 1.0
++        if (a.contains(b) || b.contains(a)) return 0.9
++        val ta = a.split(' ').toSet()
++        val tb = b.split(' ').toSet()
++        val union = (ta + tb).size
++        return if (union == 0) 0.0 else ta.intersect(tb).size.toDouble() / union
++    }
++}
+diff --git a/composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/viewModel/SpotifyImportViewModel.kt b/composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/viewModel/SpotifyImportViewModel.kt
+new file mode 100644
+index 0000000..a5e6f8d
+--- /dev/null
++++ b/composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/viewModel/SpotifyImportViewModel.kt
+@@ -0,0 +1,295 @@
++package com.maxrave.simpmusic.viewModel
++
++import androidx.lifecycle.viewModelScope
++import com.maxrave.domain.data.entities.LocalPlaylistEntity
++import com.maxrave.domain.data.model.spotify.SpotifyLibraryError
++import com.maxrave.domain.data.model.spotify.SpotifyLibraryResult
++import com.maxrave.domain.data.model.spotify.SpotifyPlaylistInfo
++import com.maxrave.domain.data.model.spotify.SpotifyTrackInfo
++import com.maxrave.domain.data.model.spotify.SpotifyTracksPage
++import com.maxrave.domain.repository.LocalPlaylistRepository
++import com.maxrave.domain.repository.SearchRepository
++import com.maxrave.domain.repository.SpotifyLibraryRepository
++import com.maxrave.domain.utils.Resource
++import com.maxrave.domain.utils.toSongEntity
++import com.maxrave.domain.utils.toTrack
++import com.maxrave.logger.Logger
++import com.maxrave.simpmusic.utils.SpotifyTrackMatcher
++import com.maxrave.simpmusic.viewModel.base.BaseViewModel
++import kotlinx.coroutines.CancellationException
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.Job
++import kotlinx.coroutines.async
++import kotlinx.coroutines.awaitAll
++import kotlinx.coroutines.coroutineScope
++import kotlinx.coroutines.flow.MutableStateFlow
++import kotlinx.coroutines.flow.StateFlow
++import kotlinx.coroutines.flow.asStateFlow
++import kotlinx.coroutines.flow.first
++import kotlinx.coroutines.flow.update
++import kotlinx.coroutines.launch
++import kotlinx.coroutines.sync.Semaphore
++import kotlinx.coroutines.sync.withPermit
++
++/** What the screen shows. Everything is derived from this one object. */
++data class SpotifyImportUiState(
++    val loggedIn: Boolean = false,
++    val loadingPlaylists: Boolean = false,
++    val playlists: List<SpotifyPlaylistInfo> = emptyList(),
++    val error: SpotifyLibraryError? = null,
++    val progress: SpotifyImportProgress? = null,
++    val report: SpotifyImportReport? = null,
++)
++
++data class SpotifyImportProgress(
++    val name: String,
++    val processed: Int,
++    val total: Int,
++)
++
++data class SpotifyImportReport(
++    val name: String,
++    val total: Int,
++    val added: Int,
++    /** Already in the local playlist from an earlier import, so not added twice. */
++    val alreadyThere: Int,
++    /** Local files, podcast episodes and removed tracks: nothing exists to look up. */
++    val skippedUnavailable: Int,
++    /** No YT Music result agreed on title, artist and length. Shown so the user can add them by hand. */
++    val unmatched: List<String>,
++    /** The playlist could not be read at all (Spotify-made, or not allowed for this account). */
++    val error: SpotifyLibraryError? = null,
++    /** Set when the public page may have listed only the first tracks. */
++    val truncatedAt: Int? = null,
++)
++
++class SpotifyImportViewModel(
++    private val spotifyLibraryRepository: SpotifyLibraryRepository,
++    private val searchRepository: SearchRepository,
++    private val localPlaylistRepository: LocalPlaylistRepository,
++) : BaseViewModel() {
++    private val _state = MutableStateFlow(SpotifyImportUiState())
++    val state: StateFlow<SpotifyImportUiState> = _state.asStateFlow()
++
++    private var importJob: Job? = null
++
++    fun refresh() {
++        viewModelScope.launch {
++            val loggedIn = spotifyLibraryRepository.isLoggedIn()
++            _state.update { it.copy(loggedIn = loggedIn, error = null) }
++            if (!loggedIn) {
++                _state.update { it.copy(error = SpotifyLibraryError.NOT_LOGGED_IN, playlists = emptyList()) }
++                return@launch
++            }
++            _state.update { it.copy(loadingPlaylists = true) }
++            when (val result = spotifyLibraryRepository.getPlaylists()) {
++                is SpotifyLibraryResult.Success ->
++                    _state.update { it.copy(loadingPlaylists = false, playlists = result.data) }
++                is SpotifyLibraryResult.Failure ->
++                    _state.update { it.copy(loadingPlaylists = false, error = result.error) }
++            }
++        }
++    }
++
++    fun importPlaylist(playlist: SpotifyPlaylistInfo) =
++        startImport(title = playlist.name, thumbnail = playlist.thumbnail) {
++            spotifyLibraryRepository.getPlaylistTracks(playlist.id)
++        }
++
++    /**
++     * Public link, no account needed. The embed page only lists the first tracks, so a signed-in
++     * user also gets the paginated read and whichever returns more wins.
++     */
++    fun importLink(input: String) {
++        if (importJob?.isActive == true) return
++        importJob =
++            viewModelScope.launch {
++                _state.update { it.copy(report = null, progress = SpotifyImportProgress("Spotify", 0, 0)) }
++                when (val link = spotifyLibraryRepository.getPlaylistFromLink(input)) {
++                    is SpotifyLibraryResult.Failure -> {
++                        _state.update {
++                            it.copy(progress = null, report = SpotifyImportReport("Spotify", 0, 0, 0, 0, emptyList(), link.error))
++                        }
++                    }
++                    is SpotifyLibraryResult.Success -> {
++                        val detail = link.data
++                        var page = SpotifyTracksPage(tracks = detail.tracks, skippedUnavailable = 0)
++                        var complete = false
++                        if (detail.type == "playlist" && spotifyLibraryRepository.isLoggedIn()) {
++                            val full = spotifyLibraryRepository.getPlaylistTracks(detail.id)
++                            if (full is SpotifyLibraryResult.Success && full.data.tracks.size >= page.tracks.size) {
++                                page = full.data
++                                complete = true
++                            }
++                        }
++                        // Reported caps of the embed page are 50 and 100: a list of exactly that size may be cut.
++                        val truncatedAt =
++                            page.tracks.size.takeIf { !complete && detail.type == "playlist" && (it == 50 || it == 100) }
++                        try {
++                            val report = importTracks(detail.title, detail.thumbnail, page)
++                            _state.update { it.copy(progress = null, report = report.copy(truncatedAt = truncatedAt)) }
++                        } catch (e: CancellationException) {
++                            throw e
++                        } catch (e: Exception) {
++                            Logger.e("SpotifyImport", "link import failed: ${e.message}")
++                            _state.update {
++                                it.copy(
++                                    progress = null,
++                                    report =
++                                        SpotifyImportReport(detail.title, 0, 0, 0, 0, emptyList(), SpotifyLibraryError.NETWORK),
++                                )
++                            }
++                        }
++                    }
++                }
++            }
++    }
++
++    fun importLikedSongs() =
++        startImport(title = LIKED_SONGS_TITLE, thumbnail = null) {
++            spotifyLibraryRepository.getLikedTracks()
++        }
++
++    fun cancelImport() {
++        importJob?.cancel()
++        importJob = null
++        _state.update { it.copy(progress = null) }
++    }
++
++    fun dismissReport() {
++        _state.update { it.copy(report = null) }
++    }
++
++    private fun startImport(
++        title: String,
++        thumbnail: String?,
++        fetch: suspend () -> SpotifyLibraryResult<SpotifyTracksPage>,
++    ) {
++        // One import at a time: two would race on the same local playlist's track positions.
++        if (importJob?.isActive == true) return
++        importJob =
++            viewModelScope.launch {
++                _state.update { it.copy(report = null, progress = SpotifyImportProgress(title, 0, 0)) }
++                try {
++                    val page =
++                        when (val result = fetch()) {
++                            is SpotifyLibraryResult.Failure -> {
++                                _state.update {
++                                    it.copy(
++                                        progress = null,
++                                        error = result.error.takeIf { e -> e != SpotifyLibraryError.NOT_ALLOWED },
++                                        report = SpotifyImportReport(title, 0, 0, 0, 0, emptyList(), result.error),
++                                    )
++                                }
++                                return@launch
++                            }
++                            is SpotifyLibraryResult.Success -> result.data
++                        }
++                    val report = importTracks(title = title, thumbnail = thumbnail, page = page)
++                    _state.update { it.copy(progress = null, report = report) }
++                } catch (e: CancellationException) {
++                    throw e
++                } catch (e: Exception) {
++                    Logger.e("SpotifyImport", "import failed: ${e.message}")
++                    _state.update {
++                        it.copy(
++                            progress = null,
++                            report = SpotifyImportReport(title, 0, 0, 0, 0, emptyList(), SpotifyLibraryError.NETWORK),
++                        )
++                    }
++                }
++            }
++    }
++
++    private suspend fun importTracks(
++        title: String,
++        thumbnail: String?,
++        page: SpotifyTracksPage,
++    ): SpotifyImportReport {
++        val tracks = page.tracks
++        if (tracks.isEmpty()) {
++            return SpotifyImportReport(title, 0, 0, 0, page.skippedUnavailable, emptyList())
++        }
++        val playlistId = findOrCreateLocalPlaylist(localTitle(title), thumbnail)
++        val inPlaylist = localPlaylistRepository.getPlaylistRows(playlistId).map { it.songId }.toHashSet()
++
++        var added = 0
++        var alreadyThere = 0
++        val unmatched = ArrayList<String>()
++        val gate = Semaphore(SEARCH_PARALLELISM)
++
++        // Searches run in parallel, but writes happen one by one in Spotify's order afterwards: the
++        // local playlist derives each new position from its current length, so concurrent adds would collide.
++        for ((index, chunk) in tracks.chunked(CHUNK_SIZE).withIndex()) {
++            val matches =
++                coroutineScope {
++                    chunk
++                        .map { track -> async(Dispatchers.IO) { gate.withPermit { findOnYtMusic(track) } } }
++                        .awaitAll()
++                }
++            for ((track, match) in chunk.zip(matches)) {
++                if (match == null) {
++                    unmatched += "${track.artists.firstOrNull().orEmpty()} - ${track.title}".trim(' ', '-')
++                    continue
++                }
++                if (!inPlaylist.add(match.videoId)) {
++                    alreadyThere++
++                    continue
++                }
++                localPlaylistRepository
++                    .addTrackToLocalPlaylist(
++                        id = playlistId,
++                        song = match.toTrack().toSongEntity(),
++                        successMessage = "",
++                        updatedYtMessage = "",
++                        errorMessage = "",
++                    ).collect { }
++                added++
++            }
++            _state.update {
++                it.copy(progress = SpotifyImportProgress(title, minOf((index + 1) * CHUNK_SIZE, tracks.size), tracks.size))
++            }
++        }
++        return SpotifyImportReport(
++            name = title,
++            total = tracks.size,
++            added = added,
++            alreadyThere = alreadyThere,
++            skippedUnavailable = page.skippedUnavailable,
++            unmatched = unmatched,
++        )
++    }
++
++    private suspend fun findOnYtMusic(track: SpotifyTrackInfo) =
++        try {
++            when (val result = searchRepository.searchSongsFirstPage(SpotifyTrackMatcher.searchQuery(track))) {
++                is Resource.Success -> SpotifyTrackMatcher.bestMatch(track, result.data.orEmpty())
++                is Resource.Error -> null
++            }
++        } catch (e: CancellationException) {
++            throw e
++        } catch (e: Exception) {
++            Logger.w("SpotifyImport", "search failed for '${track.title}': ${e.message}")
++            null
++        }
++
++    /** Reuses the playlist from a previous import, so importing again only adds what is new. */
++    private suspend fun findOrCreateLocalPlaylist(
++        title: String,
++        thumbnail: String?,
++    ): Long {
++        localPlaylistRepository.getAllLocalPlaylists().first().firstOrNull { it.title == title }?.let { return it.id }
++        localPlaylistRepository
++            .insertLocalPlaylist(LocalPlaylistEntity(title = title, thumbnail = thumbnail), successMessage = "")
++            .collect { }
++        return localPlaylistRepository.getAllLocalPlaylists().first().first { it.title == title }.id
++    }
++
++    private fun localTitle(spotifyName: String) = if (spotifyName == LIKED_SONGS_TITLE) spotifyName else "$spotifyName (Spotify)"
++
++    private companion object {
++        const val LIKED_SONGS_TITLE = "Spotify Liked Songs"
++        const val CHUNK_SIZE = 8
++        const val SEARCH_PARALLELISM = 4
++    }
++}
+diff --git a/composeApp/src/commonTest/kotlin/com/maxrave/simpmusic/utils/SpotifyTrackMatcherTest.kt b/composeApp/src/commonTest/kotlin/com/maxrave/simpmusic/utils/SpotifyTrackMatcherTest.kt
+new file mode 100644
+index 0000000..649a8cd
+--- /dev/null
++++ b/composeApp/src/commonTest/kotlin/com/maxrave/simpmusic/utils/SpotifyTrackMatcherTest.kt
+@@ -0,0 +1,49 @@
++package com.maxrave.simpmusic.utils
++
++import com.maxrave.domain.data.model.searchResult.songs.Artist
++import com.maxrave.domain.data.model.searchResult.songs.SongsResult
++import com.maxrave.domain.data.model.spotify.SpotifyTrackInfo
++import kotlin.test.Test
++import kotlin.test.assertEquals
++import kotlin.test.assertNull
++
++class SpotifyTrackMatcherTest {
++    private fun track(title: String, artist: String = "Legião Urbana", seconds: Int = 200) =
++        SpotifyTrackInfo("id", title, listOf(artist), seconds * 1000L, null, null)
++
++    private fun song(id: String, title: String, artist: String = "Legião Urbana", seconds: Int = 200) =
++        SongsResult(
++            album = null, artists = listOf(Artist(id = null, name = artist)), category = null, duration = null,
++            durationSeconds = seconds, feedbackTokens = null, isExplicit = false, resultType = null,
++            thumbnails = null, title = title, videoId = id, videoType = null, year = "",
++        )
++
++    private fun match(track: SpotifyTrackInfo, vararg songs: SongsResult) =
++        SpotifyTrackMatcher.bestMatch(track, songs.toList())?.videoId
++
++    @Test
++    fun accentsAndRemasterSuffixDoNotBlockAMatch() {
++        assertEquals("a", match(track("Índios - Remastered"), song("a", "Indios", "Legiao Urbana")))
++    }
++
++    @Test
++    fun wrongDurationIsRejected() {
++        assertNull(match(track("Será"), song("a", "Será", seconds = 540)))
++    }
++
++    @Test
++    fun liveVersionIsRejectedUnlessAsked() {
++        assertNull(match(track("Será"), song("a", "Será (Ao Vivo)")))
++        assertEquals("a", match(track("Será - Ao Vivo"), song("a", "Será (Ao Vivo)")))
++    }
++
++    @Test
++    fun otherArtistIsRejected() {
++        assertNull(match(track("Será"), song("a", "Será", "Banda Cover")))
++    }
++
++    @Test
++    fun closestDurationWins() {
++        assertEquals("b", match(track("Será"), song("a", "Será", seconds = 206), song("b", "Será", seconds = 201)))
++    }
++}

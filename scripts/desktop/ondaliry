@@ -1,0 +1,45 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH= cd -P -- "$(dirname -- "$(readlink -f -- "$0")")" && pwd)
+cd "$root"
+fail() {
+    printf '%s\n' "$1" >&2
+    if command -v zenity >/dev/null && [ -n "${DISPLAY:-}" ]; then zenity --error --title='Ondaliry Music' --text="$1" || :; fi
+    exit 1
+}
+arch=$(uname -m)
+case "$arch" in
+    x86_64|amd64) native=1 ;;
+    aarch64|arm64) native=0 ;;
+    *) fail "Esta versão requer Linux x86-64 ou ARM64." ;;
+esac
+if [ "${1:-}" = --software ]; then
+    export SKIKO_RENDER_API=SOFTWARE
+    shift
+fi
+if [ "${1:-}" = --system ]; then native=0; shift; fi
+java="$root/runtime/bin/java"
+if [ "$native" = 0 ] || ! "$java" -version >/dev/null 2>&1; then
+    java=$(command -v java || :)
+    [ -n "$java" ] || fail 'Instale Java 21 ou mais recente, com suporte gráfico.'
+fi
+major=$("$java" -version 2>&1 | sed -n 's/^[^ ]* version "\([0-9]*\).*/\1/p')
+[ "${major:-0}" -ge 21 ] || fail 'O Ondaliry requer Java 21 ou mais recente.'
+mpv="$root/audio/libmpv.so.2"
+if [ "$native" = 0 ] || [ ! -f "$mpv" ] || ! LC_ALL=C ldd "$mpv" 2>&1 | grep -q 'libc.so' || LC_ALL=C ldd "$mpv" 2>&1 | grep -q 'not found'; then
+    mpv=system
+fi
+if [ "${1:-}" = --check ]; then
+    printf 'Ondaliry Music | %s | Java %s | MPV %s\n' "$arch" "$major" "$mpv"
+    exec "$java" -cp app.jar DesktopCheck "$mpv"
+fi
+[ -n "${DISPLAY:-}" ] || fail 'Abra em uma sessão gráfica com X11 ou XWayland.'
+if [ "$mpv" != system ]; then
+    set -- "-Dmpv.bundled.path=$root/audio" -jar app.jar "$@"
+else
+    set -- -jar app.jar "$@"
+fi
+if [ "${SKIKO_RENDER_API:-}" = SOFTWARE ]; then set -- -Dskiko.renderApi=SOFTWARE "$@"; fi
+exec "$java" --disable-@files --add-opens=java.base/java.nio=ALL-UNNAMED \
+    --add-opens=java.desktop/sun.awt=ALL-UNNAMED --add-opens=java.desktop/java.awt.peer=ALL-UNNAMED \
+    --add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED -Dfile.encoding=UTF-8 "$@"

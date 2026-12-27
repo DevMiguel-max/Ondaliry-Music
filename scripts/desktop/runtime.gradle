@@ -1,0 +1,24 @@
+// Export the resolved runtime in classpath order, without losing jars with matching file names.
+gradle.afterProject { p ->
+    if (p.path == ':desktopApp') {
+        p.tasks.register('stagePortable') {
+            def cp = p.configurations.getByName('jvmRuntimeClasspath')
+            def mainJar = p.tasks.named('jvmJar')
+            dependsOn mainJar, cp
+            def dest = p.layout.buildDirectory.dir('portable/lib')
+            inputs.files cp, mainJar
+            outputs.dir dest
+            doLast {
+                def files = [mainJar.get().archiveFile.get().asFile] + cp.files.toList()
+                p.sync {
+                    into dest
+                    files.eachWithIndex { f, i ->
+                        if (!f.name.endsWith('.jar')) throw new GradleException("Unexpected runtime entry: $f")
+                        from(f) { rename { String.format('%04d.jar', i) } }
+                    }
+                }
+                new File(dest.get().asFile.parentFile, 'dependencies.txt').text = files.collect { it.name }.join('\n')
+            }
+        }
+    }
+}

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/onda_bg_minimalism_light" />
+    <foreground android:drawable="@drawable/onda_minimalism_light" />
+    <monochrome android:drawable="@drawable/ic_ondaliry_monochrome" />
+</adaptive-icon>
